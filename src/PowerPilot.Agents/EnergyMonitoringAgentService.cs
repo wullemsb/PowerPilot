@@ -1,4 +1,4 @@
-using GitHub.Copilot;
+using Microsoft.Copilot;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -385,14 +385,26 @@ public class EnergyMonitoringAgentService : BackgroundService
             var energyPlugin = scope.ServiceProvider.GetRequiredService<EnergyPlugin>();
             var weatherPlugin = scope.ServiceProvider.GetRequiredService<WeatherPlugin>();
             var tools = PowerPilotAgentFactory.BuildTools(energyPlugin, weatherPlugin);
-            var session = await _copilotClient.CreateSessionAsync(new SessionConfig
+            var session = await _copilotClient.CreateSessionAsync(new CreateSessionOptions
             {
-                Streaming = true,
-                OnPermissionRequest = PermissionHandler.ApproveAll,
-                ExcludedTools = enabledSubAgents.Count > 0 ? tools.Select(t => t.Name).ToList() : null,
-                Tools = tools.ToList(),
-                Agent = "monitor",
-                CustomAgents = BuildCustomAgents(enabledSubAgents)
+                Events = new SessionEventOptions
+                {
+                    Streaming = true,
+                },
+                Permissions = new SessionPermissionOptions
+                {
+                    OnRequest = PermissionHandler.ApproveAll,
+                },
+                Tools = new SessionToolOptions
+                {
+                    Definitions = tools.ToList(),
+                    ExcludedTools = enabledSubAgents.Count > 0 ? tools.Select(t => t.Name).ToList() : null,
+                },
+                Agents = new SessionAgentOptions
+                {
+                    Selected = "monitor",
+                    Definitions = BuildCustomAgents(enabledSubAgents).ToList(),
+                }
             }, cancellationToken);
 
             return new MonitoringSessionContext(scope, session);

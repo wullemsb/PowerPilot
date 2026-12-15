@@ -1,10 +1,10 @@
-using GitHub.Copilot.Rpc;
+using Microsoft.Copilot.Rpc;
 using PowerPilot.Agents;
 using PowerPilot.Core.Models;
 
 namespace PowerPilot.Tests;
 
-#pragma warning disable GHCP001
+#pragma warning disable MCPSDK001
 public class ApplianceDecisionServiceTests
 {
     [Theory]
@@ -70,4 +70,4 @@ public class ApplianceDecisionServiceTests
         ]
     };
 }
-#pragma warning restore GHCP001
+#pragma warning restore MCPSDK001

@@ -1,5 +1,5 @@
 using System.Threading.Channels;
-using GitHub.Copilot;
+using Microsoft.Copilot;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -157,12 +157,21 @@ public sealed class ChatAgentService : IAsyncDisposable
 
             _logger.LogInformation("Creating new GitHub Copilot session (model: {Model})", _model);
 
-            _session = await _client.CreateSessionAsync(new SessionConfig
+            _session = await _client.CreateSessionAsync(new CreateSessionOptions
             {
                 Model = _model,
-                Streaming = true,
-                OnPermissionRequest = PermissionHandler.ApproveAll,
-                Tools = _tools.Cast<AIFunctionDeclaration>().ToList(),
+                Events = new SessionEventOptions
+                {
+                    Streaming = true,
+                },
+                Permissions = new SessionPermissionOptions
+                {
+                    OnRequest = PermissionHandler.ApproveAll,
+                },
+                Tools = new SessionToolOptions
+                {
+                    Definitions = _tools.Cast<AIFunctionDeclaration>().ToList(),
+                },
                 SystemMessage = new SystemMessageConfig
                 {
                     Mode = SystemMessageMode.Replace,

@@ -1,11 +1,11 @@
 using System.Globalization;
-using GitHub.Copilot;
-using GitHub.Copilot.Rpc;
+using Microsoft.Copilot;
+using Microsoft.Copilot.Rpc;
 using PowerPilot.Core.Models;
 
 namespace PowerPilot.Agents;
 
-#pragma warning disable GHCP001 // Decision models are a public preview API.
+#pragma warning disable MCPSDK001 // Decision models are a public preview API.
 internal sealed class ApplianceDecisionService
 {
     private static readonly Appliance[] Appliances =

@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Collections;
 using System.ComponentModel;
-using GitHub.Copilot;
+using Microsoft.Copilot;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using PowerPilot.Agents.Plugins;
@@ -17,34 +17,26 @@ public static class PowerPilotAgentFactory
     /// </summary>
     public static CopilotClient CreateClient(AgentOptions options, ILogger? logger = null)
     {
-        var clientOptions = new CopilotClientOptions();
-        //This should be the default
-        clientOptions.Connection = RuntimeConnection.ForStdio();
-
-        if (!string.IsNullOrEmpty(options.GitHubToken))
-            clientOptions.GitHubToken = options.GitHubToken;
-
-        if (!string.IsNullOrEmpty(options.CliUrl))
+        var clientOptions = new CopilotClientOptions
         {
-            clientOptions.Connection = RuntimeConnection.ForStdio(options.CliPath);
-        }
-        else
+            Mode = CopilotClientMode.CodingAgent,
+            Runtime = RuntimeConnection.ForInProcess(),
+            GitHub = new ClientGitHubOptions
+            {
+                Token = options.GitHubToken,
+                UseLoggedInUser = string.IsNullOrEmpty(options.GitHubToken),
+            },
+            Observability = new ClientObservabilityOptions
+            {
+                Logger = logger,
+            },
+        };
+        if (!string.IsNullOrWhiteSpace(options.CliPath))
         {
-            clientOptions.Connection = RuntimeConnection.ForStdio(
-                string.IsNullOrWhiteSpace(options.CliPath) ? null : options.CliPath);
-            var environment = Environment.GetEnvironmentVariables()
-                .Cast<DictionaryEntry>()
-                .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
-            environment.TryGetValue("COPILOT_CLI_ENABLED_FEATURE_FLAGS", out var flags);
-            environment["COPILOT_CLI_ENABLED_FEATURE_FLAGS"] =
-                string.IsNullOrWhiteSpace(flags) ? "DECISIONS_API" : $"{flags},DECISIONS_API";
-            clientOptions.Environment = environment;
+            clientOptions.Runtime = RuntimeConnection.ForSpawnedStdio(options.CliPath);
         }
 
-        if (logger != null)
-            clientOptions.Logger = logger;
-
-        clientOptions.Telemetry = new TelemetryConfig
+        clientOptions.Observability.Telemetry = new TelemetryConfig
         {
             OtlpEndpoint = Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT"),
             CaptureContent = true,
