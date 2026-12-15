@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Pin transitive SQLitePCLRaw (pulled in via Microsoft.EntityFrameworkCore.Sqlite) to a patched version; fixes GHSA-2m69-gcr7-jv3q. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\PowerPilot.Core\PowerPilot.Core.csproj" />
   </ItemGroup>
 

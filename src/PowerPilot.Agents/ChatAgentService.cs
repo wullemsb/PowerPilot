@@ -13,18 +13,18 @@ public class AgentOptions
     public string? GitHubToken { get; set; }
 
     /// <summary>
-    /// Path to the GitHub Copilot CLI binary.
-    /// Defaults to the bundled binary or the <c>COPILOT_CLI_PATH</c> environment variable.
+    /// Path to a compatible Copilot runtime executable.
+    /// Defaults to the SDK-bundled runtime.
     /// </summary>
     public string? CliPath { get; set; }
 
     public string? CliUrl { get; set; }
 
     /// <summary>
-    /// GitHub Copilot model to use, e.g. "gpt-4.1", "claude-sonnet-4.5".
+    /// Optional GitHub Copilot chat model. Uses the account default when omitted.
     /// See <c>CopilotClient.ListModelsAsync()</c> for available models.
     /// </summary>
-    public string Model { get; set; } = "gpt-4.1";
+    public string? Model { get; set; }
 }
 
 /// <summary>
@@ -48,7 +48,7 @@ public sealed class ChatAgentService : IAsyncDisposable
     private readonly ILogger<ChatAgentService> _logger;
     private readonly CopilotClient _client;
     private readonly IReadOnlyList<AIFunctionDeclaration> _tools;
-    private readonly string _model;
+    private readonly string? _model;
 
     private CopilotSession? _session;
     private readonly SemaphoreSlim _sessionLock = new(1, 1);
@@ -102,7 +102,6 @@ public sealed class ChatAgentService : IAsyncDisposable
             new UnboundedChannelOptions { SingleWriter = true, SingleReader = true });
 
         IDisposable? subscription = null;
-
         subscription = session.On<SessionEvent>(evt =>
         {
             switch (evt)
@@ -163,15 +162,7 @@ public sealed class ChatAgentService : IAsyncDisposable
                 Model = _model,
                 Streaming = true,
                 OnPermissionRequest = PermissionHandler.ApproveAll,
-                Tools = new List<AIFunctionDeclaration>(_tools.ToList()),
-                // McpServers = new Dictionary<string, McpServerConfig>
-                // {
-                //     ["weather-mcp"] = new McpHttpServerConfig
-                //     {
-                //         Url = Environment.GetEnvironmentVariable("POWERPILOT_WEATHER_MCP_HTTP"),
-                //         Tools= ["*"]
-                //     },
-                // },
+                Tools = _tools.Cast<AIFunctionDeclaration>().ToList(),
                 SystemMessage = new SystemMessageConfig
                 {
                     Mode = SystemMessageMode.Replace,

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections;
 using System.ComponentModel;
 using GitHub.Copilot;
 using Microsoft.Extensions.AI;
@@ -11,8 +12,8 @@ public static class PowerPilotAgentFactory
 {
     /// <summary>
     /// Creates and configures a <see cref="CopilotClient"/> using the provided options.
-    /// The client uses the GitHub Copilot CLI — either the bundled binary or the one
-    /// at <c>COPILOT_CLI_PATH</c> — to access GitHub Copilot models.
+    /// The client uses the bundled runtime, a configured runtime executable, or
+    /// a configured remote runtime to access GitHub Copilot models.
     /// </summary>
     public static CopilotClient CreateClient(AgentOptions options, ILogger? logger = null)
     {
@@ -23,14 +24,21 @@ public static class PowerPilotAgentFactory
         if (!string.IsNullOrEmpty(options.GitHubToken))
             clientOptions.GitHubToken = options.GitHubToken;
 
-        if (!string.IsNullOrEmpty(options.CliPath))
+        if (!string.IsNullOrEmpty(options.CliUrl))
         {
             clientOptions.Connection = RuntimeConnection.ForStdio(options.CliPath);
         }
-
-        if (!string.IsNullOrEmpty(options.CliUrl))
+        else
         {
-            clientOptions.Connection = RuntimeConnection.ForUri(options.CliUrl);
+            clientOptions.Connection = RuntimeConnection.ForStdio(
+                string.IsNullOrWhiteSpace(options.CliPath) ? null : options.CliPath);
+            var environment = Environment.GetEnvironmentVariables()
+                .Cast<DictionaryEntry>()
+                .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
+            environment.TryGetValue("COPILOT_CLI_ENABLED_FEATURE_FLAGS", out var flags);
+            environment["COPILOT_CLI_ENABLED_FEATURE_FLAGS"] =
+                string.IsNullOrWhiteSpace(flags) ? "DECISIONS_API" : $"{flags},DECISIONS_API";
+            clientOptions.Environment = environment;
         }
 
         if (logger != null)

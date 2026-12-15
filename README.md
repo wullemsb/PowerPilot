@@ -49,6 +49,8 @@ flowchart LR
 
   subgraph Intelligence[AI Layer]
     Chat[ChatAgentService]
+    Monitor[EnergyMonitoringAgentService]
+    Decision[Appliance decision model]
     Factory[PowerPilotAgentFactory]
     EnergyPlugin[EnergyPlugin]
     WeatherPlugin[WeatherPlugin]
@@ -76,12 +78,15 @@ flowchart LR
   Web --> State
   Web --> Notify
   Web --> Chat
+  Web --> Monitor
   Web --> Db
   Web --> Weather
   Web --> SerialReader
   Web --> HomeWizardReader
 
   Chat --> Factory
+  Monitor --> Decision
+  Monitor --> State
   Factory --> EnergyPlugin
   Factory --> WeatherPlugin
   EnergyPlugin --> Db
@@ -125,6 +130,22 @@ copilot --version
 
 The GitHub Copilot CLI must be authenticated before running PowerPilot.
 
+### Appliance suggestions
+
+When sustained solar export triggers an energy notification, PowerPilot uses the
+Copilot decision-model preview to choose an example appliance that fits the latest
+meter reading. The choices use estimated power ratings: dishwasher 1.8 kW,
+washing machine 2.0 kW, dryer 3.0 kW, and EV charger 7.4 kW. The app does not
+know which appliances you own or whether they are ready, and never starts them.
+Actual demand and solar output can vary. If no example fits, or the decision
+service is unavailable, the notification says so.
+
+The decision request uses the signed-in Copilot account or `Agent:GitHubToken`
+and sends the current export and example appliance ratings to Copilot. PowerPilot
+enables the decision API preview for its SDK-managed runtime. If `Agent:CliUrl`
+points to an external runtime, enable `DECISIONS_API` in that runtime's
+`COPILOT_CLI_ENABLED_FEATURE_FLAGS` environment variable.
+
 ## Getting Started
 
 ### 1. Clone the Repository
@@ -155,7 +176,7 @@ Create or edit `src/PowerPilot.Web/appsettings.Development.json`:
 {
   "Agent": {
     "GitHubToken": "your-github-token-here",
-    "Model": "gpt-4.1",
+    "Model": null,
     "CliPath": null,
     "CliUrl": null
   },
@@ -210,7 +231,7 @@ Configure the AI agent in `appsettings.json`:
 {
   "Agent": {
     "GitHubToken": "ghp_your_token_here",
-    "Model": "gpt-4.1",
+    "Model": null,
     "CliPath": null,
     "CliUrl": null
   }

@@ -96,6 +96,9 @@ public class EnergyMonitoringAgentService : BackgroundService
     private readonly CopilotClient _copilotClient;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly EnergyMonitoringOptions _options;
+    private readonly ApplianceDecisionService _applianceDecision;
+
+    private CopilotSession? _session;
     private readonly string _model;
     private readonly EnergyMonitoringStateEvaluator _stateEvaluator;
     private DateTime? _lastNotificationTime;
@@ -118,6 +121,7 @@ public class EnergyMonitoringAgentService : BackgroundService
         _options = options.Value;
         _model = agentOptions.Value.Model;
         _stateEvaluator = new EnergyMonitoringStateEvaluator(_options);
+        _applianceDecision = new ApplianceDecisionService(copilotClient);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -222,6 +226,12 @@ public class EnergyMonitoringAgentService : BackgroundService
 
                 {{BuildPromptInstructions(enabledSubAgents)}}
 
+                1. Ask the energy_analyzer agent to evaluate the current surplus situation
+                2. Ask the timing_optimizer agent to determine urgency and timing
+
+                Then synthesize their insights into ONE clear notification message.
+                Do not recommend any appliances; a separate decision model handles that.
+
                 Return your response as JSON:
                 {
                     "message": "Your synthesized notification message (2-3 sentences max)",
@@ -253,25 +263,67 @@ public class EnergyMonitoringAgentService : BackgroundService
             agentContributions["orchestrator"] = response;
             notification.AgentContributions = agentContributions;
 
+            await AddApplianceSuggestionAsync(notification, cancellationToken);
             await _notificationService.AddNotificationAsync(notification);
 
             _logger.LogInformation(
                 "Notification generated and sent: {Message}",
                 notification.Message);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to generate notification using AI agents");
 
             // Fallback: send a simple notification without AI
-            await _notificationService.AddNotificationAsync(new EnergyNotification
+            var notification = new EnergyNotification
             {
-                Message = $"High solar production detected: {energySurplusKw:F2} kW surplus available. Consider running high-power appliances.",
+                Message = $"Solar production detected: {energySurplusKw:F2} kW surplus available.",
                 EnergySurplusKw = energySurplusKw,
                 Severity = NotificationSeverity.Success
-            });
+            };
+            await AddApplianceSuggestionAsync(notification, cancellationToken);
+            await _notificationService.AddNotificationAsync(notification);
         }
     }
+
+    private async Task AddApplianceSuggestionAsync(EnergyNotification notification, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var telegram = _energyState.CurrentTelegram;
+            if (!IsUsableReading(telegram, DateTime.UtcNow, null))
+                throw new InvalidOperationException("Current meter data is unavailable or stale.");
+
+            var suggestion = await _applianceDecision.SuggestAsync(telegram!, cancellationToken);
+            var current = _energyState.CurrentTelegram;
+            if (!IsUsableReading(current, DateTime.UtcNow, suggestion.EstimatedPowerKw))
+            {
+                notification.Message += " The meter reading changed or became stale; no appliance suggestion is available.";
+                return;
+            }
+
+            notification.Message += " " + suggestion.Message;
+            notification.AgentContributions["decision_model"] = suggestion.Message;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Unable to provide a decision-model appliance suggestion");
+            notification.Message += " Appliance suggestion unavailable.";
+        }
+    }
+
+    internal static bool IsUsableReading(P1Telegram? reading, DateTime now, decimal? requiredPowerKw) =>
+        reading != null && now - reading.Timestamp <= TimeSpan.FromMinutes(2) &&
+        reading.Timestamp <= now &&
+        (!requiredPowerKw.HasValue || reading.NetPower >= requiredPowerKw.Value);
 
     private EnergyNotification ParseNotificationResponse(string response, decimal energySurplusKw)
     {
@@ -335,7 +387,6 @@ public class EnergyMonitoringAgentService : BackgroundService
             var tools = PowerPilotAgentFactory.BuildTools(energyPlugin, weatherPlugin);
             var session = await _copilotClient.CreateSessionAsync(new SessionConfig
             {
-                Model = _model,
                 Streaming = true,
                 OnPermissionRequest = PermissionHandler.ApproveAll,
                 ExcludedTools = enabledSubAgents.Count > 0 ? tools.Select(t => t.Name).ToList() : null,
@@ -451,7 +502,6 @@ public class EnergyMonitoringAgentService : BackgroundService
                 "message": "Your synthesized notification here",
                 "severity": "info|success|warning|important"
             }
-
             Keep the final message actionable, specific, and concise.
             """;
     }

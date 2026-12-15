@@ -13,4 +13,9 @@
     <ProjectReference Include="..\PowerPilot.WeatherExampleMCPServer\PowerPilot.WeatherExampleMCPServer.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Pin transitive MessagePack (pulled in via KubernetesClient) to a patched version; fixes GHSA-hv8m-jj95-wg3x, GHSA-vh6j-jc39-fggf, and related moderate advisories. -->
+    <PackageReference Include="MessagePack" Version="2.5.302" />
+  </ItemGroup>
+
 </Project>
